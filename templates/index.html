@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Extrator de Elementos</title>
+<style>
+  :root {
+    --bg: #0f1117; --panel: #171a23; --panel2: #1e2230; --line: #2a2f40;
+    --text: #e6e8ef; --muted: #8b91a5; --accent: #4f8cff; --ok: #33c48d;
+    --btn: #f0a640; --inp: #4f8cff; --lnk: #b07cff; --err: #ff5d6c;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 14px 18px; background: var(--panel); border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; white-space: nowrap; }
+  #url { flex: 1; min-width: 260px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 14px; }
+  #url:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  button { cursor: pointer; border: 1px solid var(--line); background: var(--panel2); color: var(--text); padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+  button:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 10px 18px; }
+  button:disabled { opacity: .5; cursor: wait; }
+  label.opt { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  label.opt input[type=number] { width: 70px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+
+  #status { padding: 8px 18px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); min-height: 34px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  #status.err { color: var(--err); }
+  .stat { display: inline-flex; gap: 6px; align-items: center; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+
+  main { flex: 1; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); min-height: 0; }
+  #left { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+  .toolbar { display: flex; gap: 8px; padding: 10px 14px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+  .tabs { display: flex; gap: 4px; }
+  .tab { background: transparent; border-color: transparent; color: var(--muted); }
+  .tab.active { background: var(--panel2); border-color: var(--line); color: var(--text); }
+  #search { flex: 1; min-width: 140px; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .spacer { flex: 1; }
+
+  #tableWrap { overflow: auto; flex: 1; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { position: sticky; top: 0; background: var(--panel); text-align: left; padding: 8px 10px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); z-index: 1; }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.row { cursor: pointer; }
+  tr.row:hover { background: var(--panel); }
+  tr.row.sel { background: #23304d; }
+  tr.row.hidden-el td { opacity: .55; }
+  .kind { font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 10px; text-transform: uppercase; }
+  .kind.button { background: #f0a64022; color: var(--btn); }
+  .kind.input { background: #4f8cff22; color: var(--inp); }
+  .kind.link { background: #b07cff22; color: var(--lnk); }
+  code { font-family: Consolas, "Cascadia Code", monospace; font-size: 12px; color: #c9d1ff; word-break: break-all; }
+  .muted { color: var(--muted); }
+  .txt { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  #right { display: flex; flex-direction: column; min-height: 0; }
+  #detail { padding: 12px 14px; border-bottom: 1px solid var(--line); max-height: 48%; overflow: auto; }
+  #detail h3 { margin: 0 0 8px; font-size: 14px; }
+  .loc { display: grid; grid-template-columns: 92px 1fr auto; gap: 6px 8px; align-items: center; margin-bottom: 4px; }
+  .loc .k { color: var(--muted); font-size: 12px; }
+  .loc button { padding: 3px 8px; font-size: 11px; }
+  #shotWrap { flex: 1; overflow: auto; position: relative; background: #0a0c11; }
+  #shotInner { position: relative; transform-origin: 0 0; }
+  #shot { display: block; width: 100%; }
+  .hl { position: absolute; border: 2px solid; pointer-events: none; border-radius: 3px; }
+  .hl.button { border-color: var(--btn); }
+  .hl.input { border-color: var(--inp); }
+  .hl.link { border-color: var(--lnk); }
+  .hl.sel { border-width: 3px; border-color: #ff3366; background: #ff336633; box-shadow: 0 0 0 4000px #0007; z-index: 5; }
+  .empty { padding: 40px; text-align: center; color: var(--muted); }
+  .spinner { width: 14px; height: 14px; border: 2px solid var(--muted); border-top-color: var(--accent); border-radius: 50%; animation: spin 1s linear infinite; display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ok); color: #fff; padding: 8px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  @media (max-width: 1000px) { main { grid-template-columns: 1fr; } #right { min-height: 500px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>🔎 Extrator de Elementos</h1>
+  <input id="url" type="text" placeholder="Cole o link da página, ex: https://exemplo.com/login" autofocus>
+  <label class="opt">Espera (ms) <input id="wait" type="number" value="2000" min="0" step="500"></label>
+  <label class="opt"><input id="showBrowser" type="checkbox"> Abrir navegador</label>
+  <button id="go" class="primary">Extrair</button>
+</header>
+<div id="status">Cole um link e clique em <b>&nbsp;Extrair</b>.</div>
+
+<main>
+  <section id="left">
+    <div class="toolbar">
+      <div class="tabs">
+        <button class="tab active" data-kind="all">Todos</button>
+        <button class="tab" data-kind="button">Botões</button>
+        <button class="tab" data-kind="input">Inputs</button>
+        <button class="tab" data-kind="link">Links</button>
+      </div>
+      <input id="search" placeholder="Filtrar por texto, id, name, seletor...">
+      <label class="opt"><input id="onlyVisible" type="checkbox" checked> Só visíveis</label>
+      <select id="locType" title="Localizador exibido na tabela">
+        <option value="css">CSS</option>
+        <option value="xpath">XPath</option>
+        <option value="playwright">Playwright</option>
+      </select>
+    </div>
+    <div class="toolbar">
+      <span class="muted" id="count"></span>
+      <span class="spacer"></span>
+      <button id="expJson">Exportar JSON</button>
+      <button id="expCsv">Exportar CSV</button>
+      <button id="expPy">Gerar Page Object (Python)</button>
+    </div>
+    <div id="tableWrap"><div class="empty">Nenhuma extração ainda.</div></div>
+  </section>
+
+  <section id="right">
+    <div id="detail"><div class="muted">Clique em um elemento da lista para ver todos os localizadores e a posição na página.</div></div>
+    <div id="shotWrap"><div id="shotInner"></div></div>
+  </section>
+</main>
+<div id="toast">Copiado!</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let data = null, kind = "all", selected = null;
+
+function toast(msg = "Copiado!") {
+  const t = $("#toast"); t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 1200);
+}
+function copy(text) { navigator.clipboard.writeText(text).then(() => toast()); }
+
+async function run() {
+  const url = $("#url").value.trim();
+  if (!url) return $("#url").focus();
+  $("#go").disabled = true;
+  $("#status").className = "";
+  $("#status").innerHTML = `<span class="spinner"></span> Carregando e analisando a página...`;
+  try {
+    const r = await fetch("/api/extract", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url, wait_ms: +$("#wait").value || 0, show_browser: $("#showBrowser").checked }),
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "Falha na extração");
+    data = j;
+    data.elements.forEach((e, i) => (e.idx = i + 1));
+    selected = null;
+    renderStatus(); renderShot(); renderTable();
+    $("#detail").innerHTML = `<div class="muted">Clique em um elemento da lista para ver os localizadores.</div>`;
+  } catch (e) {
+    $("#status").className = "err";
+    $("#status").textContent = "Erro: " + e.message;
+  } finally {
+    $("#go").disabled = false;
+  }
+}
+
+function renderStatus() {
+  const c = { button: 0, input: 0, link: 0 };
+  data.elements.forEach((e) => c[e.kind]++);
+  $("#status").innerHTML = `
+    <span><b>${esc(data.title || "(sem título)")}</b> — <span class="muted">${esc(data.url)}</span></span>
+    <span class="stat"><span class="dot" style="background:var(--btn)"></span>${c.button} botões</span>
+    <span class="stat"><span class="dot" style="background:var(--inp)"></span>${c.input} inputs</span>
+    <span class="stat"><span class="dot" style="background:var(--lnk)"></span>${c.link} links</span>`;
+}
+
+function filtered() {
+  if (!data) return [];
+  const q = $("#search").value.toLowerCase();
+  const onlyVis = $("#onlyVisible").checked;
+  return data.elements.filter((e) =>
+    (kind === "all" || e.kind === kind) &&
+    (!onlyVis || e.visible) &&
+    (!q || [e.text, e.label, e.id, e.name, e.placeholder, e.css, e.xpath, e.href, e.type].join(" ").toLowerCase().includes(q)));
+}
+
+function locOf(e, t) { return t === "playwright" ? (e.playwright || `page.locator(${JSON.stringify(e.css)})`) : e[t]; }
+
+function renderTable() {
+  const list = filtered();
+  const lt = $("#locType").value;
+  $("#count").textContent = data ? `${list.length} de ${data.elements.length} elementos` : "";
+  if (!list.length) { $("#tableWrap").innerHTML = `<div class="empty">Nenhum elemento com esses filtros.</div>`; renderHighlights(); return; }
+  $("#tableWrap").innerHTML = `<table>
+    <thead><tr><th>#</th><th>Tipo</th><th>Texto / Label</th><th>id / name</th><th>Localizador (${lt})</th><th></th></tr></thead>
+    <tbody>${list.map((e) => `
+      <tr class="row ${e.visible ? "" : "hidden-el"} ${selected === e.idx ? "sel" : ""}" data-idx="${e.idx}">
+        <td class="muted">${e.idx}</td>
+        <td><span class="kind ${e.kind}">${e.kind === "button" ? "botão" : e.kind}</span><div class="muted" style="font-size:11px">${esc(e.type)}</div></td>
+        <td><div class="txt" title="${esc(e.label || e.text || e.placeholder)}">${esc(e.label || e.text || e.placeholder) || '<span class="muted">—</span>'}</div></td>
+        <td><code>${esc(e.id ? "#" + e.id : "")}</code>${e.name ? `<div class="muted">name=${esc(e.name)}</div>` : ""}</td>
+        <td><code>${esc(locOf(e, lt))}</code></td>
+        <td><button class="cp" data-idx="${e.idx}" title="Copiar">📋</button></td>
+      </tr>`).join("")}</tbody></table>`;
+  renderHighlights();
+}
+
+function renderShot() {
+  $("#shotInner").innerHTML = `<img id="shot" src="${data.screenshot}">`;
+  $("#shot").onload = renderHighlights;
+}
+
+function scale() {
+  const img = $("#shot");
+  return img && data ? img.clientWidth / (img.naturalWidth || data.page_size.w) : 1;
+}
+
+function renderHighlights() {
+  const inner = $("#shotInner");
+  if (!inner || !$("#shot")) return;
+  inner.querySelectorAll(".hl").forEach((n) => n.remove());
+  const s = scale();
+  filtered().forEach((e) => {
+    if (!e.box.w || !e.box.h) return;
+    const d = document.createElement("div");
+    d.className = `hl ${e.kind} ${selected === e.idx ? "sel" : ""}`;
+    Object.assign(d.style, { left: e.box.x * s + "px", top: e.box.y * s + "px", width: e.box.w * s + "px", height: e.box.h * s + "px" });
+    inner.appendChild(d);
+  });
+}
+
+function select(idx) {
+  selected = idx;
+  const e = data.elements[idx - 1];
+  document.querySelectorAll("tr.row").forEach((r) => r.classList.toggle("sel", +r.dataset.idx === idx));
+  renderHighlights();
+  const s = scale();
+  if (e.box.h) $("#shotWrap").scrollTo({ top: Math.max(0, e.box.y * s - 120), behavior: "smooth" });
+
+  const rows = [
+    ["CSS", e.css + (e.css_unique ? "" : "  (não único)")],
+    ["XPath", e.xpath],
+    ["XPath abs.", e.xpath_abs],
+    ["Playwright", e.playwright],
+    ["Selenium", `driver.find_element(By.CSS_SELECTOR, ${JSON.stringify(e.css)})`],
+    ["id", e.id], ["name", e.name], ["placeholder", e.placeholder], ["href", e.href],
+    ["Posição", `x=${e.box.x}  y=${e.box.y}  largura=${e.box.w}  altura=${e.box.h}`],
+    ["Frame", e.frame],
+  ].filter(([, v]) => v);
+  $("#detail").innerHTML = `
+    <h3><span class="kind ${e.kind}">${e.kind === "button" ? "botão" : e.kind}</span> &lt;${esc(e.tag)}&gt; ${esc(e.label || e.text || e.placeholder)}</h3>
+    <div class="muted" style="margin-bottom:8px">${e.visible ? "Visível" : "Oculto"}${e.disabled ? " · desabilitado" : ""}${e.required ? " · obrigatório" : ""}</div>
+    ${rows.map(([k, v]) => `<div class="loc"><span class="k">${k}</span><code>${esc(v)}</code><button data-copy="${esc(v)}">copiar</button></div>`).join("")}
+    <details style="margin-top:8px"><summary class="muted">Todos os atributos</summary>
+      ${Object.entries(e.attrs).map(([k, v]) => `<div class="loc"><span class="k">${esc(k)}</span><code>${esc(v)}</code><span></span></div>`).join("")}
+    </details>`;
+}
+
+function download(name, content, type) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([content], { type }));
+  a.download = name; a.click();
+}
+function baseName() { try { return new URL(data.url).hostname.replace(/\W+/g, "_"); } catch { return "pagina"; } }
+
+function exportJson() {
+  if (!data) return;
+  const els = filtered().map(({ attrs, idx, ...rest }) => ({ ...rest, attrs }));
+  download(`${baseName()}_elementos.json`, JSON.stringify({ url: data.url, title: data.title, elements: els }, null, 2), "application/json");
+}
+function exportCsv() {
+  if (!data) return;
+  const cols = ["kind", "tag", "type", "text", "label", "id", "name", "placeholder", "href", "visible", "css", "xpath", "xpath_abs", "playwright", "x", "y", "w", "h", "frame"];
+  const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [cols.join(";")].concat(filtered().map((e) => cols.map((c) => q(["x", "y", "w", "h"].includes(c) ? e.box[c] : e[c])).join(";")));
+  download(`${baseName()}_elementos.csv`, "﻿" + lines.join("\n"), "text/csv");
+}
+function exportPy() {
+  if (!data) return;
+  const used = {};
+  const slug = (e) => {
+    let s = (e.label || e.text || e.placeholder || e.name || e.id || e.tag).normalize("NFD").replace(/[̀-ͯ]/g, "")
+      .toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || e.tag;
+    s = `${{ button: "btn", input: "inp", link: "lnk" }[e.kind]}_${s}`;
+    used[s] = (used[s] || 0) + 1;
+    return used[s] > 1 ? `${s}_${used[s]}` : s;
+  };
+  const els = filtered().filter((e) => e.kind !== "link" || kind === "link");
+  const body = els.map((e) => `        self.${slug(e)} = ${(e.playwright || `page.locator(${JSON.stringify(e.css)})`).replace(/^page\./, "page.")}`).join("\n");
+  const py = `# Gerado pelo Extrator de Elementos\n# URL: ${data.url}\nfrom playwright.sync_api import Page\n\n\nclass PaginaElementos:\n    URL = ${JSON.stringify(data.url)}\n\n    def __init__(self, page: Page):\n        self.page = page\n${body || "        pass"}\n\n    def abrir(self):\n        self.page.goto(self.URL)\n`;
+  download(`${baseName()}_page.py`, py, "text/x-python");
+}
+
+$("#go").onclick = run;
+$("#url").addEventListener("keydown", (e) => e.key === "Enter" && run());
+$("#search").oninput = renderTable;
+$("#onlyVisible").onchange = renderTable;
+$("#locType").onchange = renderTable;
+document.querySelectorAll(".tab").forEach((t) => t.onclick = () => {
+  document.querySelectorAll(".tab").forEach((x) => x.classList.remove("active"));
+  t.classList.add("active"); kind = t.dataset.kind; renderTable();
+});
+$("#tableWrap").addEventListener("click", (ev) => {
+  const cp = ev.target.closest(".cp");
+  if (cp) { ev.stopPropagation(); return copy(locOf(data.elements[cp.dataset.idx - 1], $("#locType").value)); }
+  const row = ev.target.closest("tr.row");
+  if (row) select(+row.dataset.idx);
+});
+$("#detail").addEventListener("click", (ev) => { const b = ev.target.closest("[data-copy]"); if (b) copy(b.dataset.copy); });
+$("#shotWrap").addEventListener("click", (ev) => {
+  const img = $("#shot"); if (!img) return;
+  const rect = img.getBoundingClientRect(), s = scale();
+  const x = (ev.clientX - rect.left) / s, y = (ev.clientY - rect.top) / s;
+  const hit = filtered().filter((e) => x >= e.box.x && x <= e.box.x + e.box.w && y >= e.box.y && y <= e.box.y + e.box.h)
+    .sort((a, b) => a.box.w * a.box.h - b.box.w * b.box.h)[0];
+  if (hit) { select(hit.idx); document.querySelector(`tr.row[data-idx="${hit.idx}"]`)?.scrollIntoView({ block: "center" }); }
+});
+window.addEventListener("resize", renderHighlights);
+$("#expJson").onclick = exportJson;
+$("#expCsv").onclick = exportCsv;
+$("#expPy").onclick = exportPy;
+</script>
+</body>
+</html>
