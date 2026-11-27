@@ -72,6 +72,12 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ok); color: #fff; padding: 8px 16px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none; }
   #toast.show { opacity: 1; }
+  #sessionBar { padding: 6px 18px; font-size: 12px; color: var(--muted); background: var(--panel); border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #sessionBar button { padding: 4px 10px; font-size: 12px; }
+  #sessionBar .on { color: var(--ok); font-weight: 600; }
+  #tabBar { padding: 6px 18px; font-size: 12px; color: var(--muted); background: var(--panel); border-bottom: 1px solid var(--line); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  #tabBar button { padding: 4px 10px; font-size: 12px; }
+  #tabSel { flex: 1; min-width: 220px; max-width: 640px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
   @media (max-width: 1000px) { main { grid-template-columns: 1fr; } #right { min-height: 500px; } }
 </style>
 </head>
@@ -83,6 +89,20 @@
   <label class="opt"><input id="showBrowser" type="checkbox"> Abrir navegador</label>
   <button id="go" class="primary">Extrair</button>
 </header>
+<div id="sessionBar">
+  <span id="sessionInfo">Sessão: verificando...</span>
+  <label class="opt"><input id="useSession" type="checkbox" checked> Usar sessão salva</label>
+  <span class="spacer"></span>
+  <button id="loginBtn" title="Abre uma janela para você fazer login; a sessão é salva ao fechar a janela">🔑 Fazer login</button>
+  <button id="clearSession">Limpar sessão</button>
+</div>
+<div id="tabBar" title="Para páginas que só abrem navegando pelo sistema (sem link direto)">
+  <span>🖥️ <b>Aba aberta:</b></span>
+  <button id="openBrowser" title="Abre um navegador conectado ao extrator. Faça login e navegue até a tela desejada nele.">Abrir navegador conectado</button>
+  <select id="tabSel" disabled><option>Navegador conectado não está aberto</option></select>
+  <button id="refreshTabs" title="Atualizar lista de abas">⟳</button>
+  <button id="goTab" class="primary" style="padding:4px 12px" disabled>Extrair desta aba</button>
+</div>
 <div id="status">Cole um link e clique em <b>&nbsp;Extrair</b>.</div>
 
 <main>
@@ -133,13 +153,17 @@ function copy(text) { navigator.clipboard.writeText(text).then(() => toast()); }
 async function run() {
   const url = $("#url").value.trim();
   if (!url) return $("#url").focus();
-  $("#go").disabled = true;
+  await runExtract("/api/extract", { url, wait_ms: +$("#wait").value || 0, show_browser: $("#showBrowser").checked, use_session: $("#useSession").checked });
+}
+
+async function runExtract(endpoint, payload) {
+  $("#go").disabled = $("#goTab").disabled = true;
   $("#status").className = "";
   $("#status").innerHTML = `<span class="spinner"></span> Carregando e analisando a página...`;
   try {
-    const r = await fetch("/api/extract", {
+    const r = await fetch(endpoint, {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url, wait_ms: +$("#wait").value || 0, show_browser: $("#showBrowser").checked }),
+      body: JSON.stringify(payload),
     });
     const j = await r.json();
     if (!r.ok) throw new Error(j.error || "Falha na extração");
@@ -153,8 +177,45 @@ async function run() {
     $("#status").textContent = "Erro: " + e.message;
   } finally {
     $("#go").disabled = false;
+    $("#goTab").disabled = $("#tabSel").disabled;
   }
 }
+
+function renderTabs(j) {
+  const sel = $("#tabSel"), prev = sel.value;
+  if (!j.running || !j.tabs.length) {
+    sel.innerHTML = `<option>${j.running ? "Nenhuma aba aberta" : "Navegador conectado não está aberto"}</option>`;
+    sel.disabled = $("#goTab").disabled = true;
+    return;
+  }
+  sel.innerHTML = j.tabs.map((t) => `<option value="${esc(t.id)}">${esc(t.title || "(sem título)")} — ${esc(t.url)}</option>`).join("");
+  if (j.tabs.some((t) => t.id === prev)) sel.value = prev;
+  sel.disabled = $("#goTab").disabled = false;
+}
+async function loadTabs() {
+  try { renderTabs(await (await fetch("/api/browser/tabs")).json()); } catch {}
+}
+async function openBrowser() {
+  $("#openBrowser").disabled = true;
+  try {
+    const r = await fetch("/api/browser/open", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url: $("#url").value.trim() }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "Falha ao abrir o navegador");
+    renderTabs(j);
+    $("#status").className = "";
+    $("#status").innerHTML = (j.started ? "Navegador aberto. " : "O navegador conectado já estava aberto. ") +
+      "Faça login e navegue até a tela desejada nele, depois clique em <b>&nbsp;⟳&nbsp;</b>, escolha a aba e clique em <b>&nbsp;Extrair desta aba</b>.";
+  } catch (e) {
+    $("#status").className = "err";
+    $("#status").textContent = "Erro: " + e.message;
+  } finally {
+    $("#openBrowser").disabled = false;
+  }
+}
+$("#openBrowser").onclick = openBrowser;
+$("#refreshTabs").onclick = loadTabs;
+$("#goTab").onclick = () => runExtract("/api/extract_tab", { tab_id: $("#tabSel").value });
+loadTabs();
 
 function renderStatus() {
   const c = { button: 0, input: 0, link: 0 };
@@ -282,6 +343,42 @@ function exportPy() {
   const py = `# Gerado pelo Extrator de Elementos\n# URL: ${data.url}\nfrom playwright.sync_api import Page\n\n\nclass PaginaElementos:\n    URL = ${JSON.stringify(data.url)}\n\n    def __init__(self, page: Page):\n        self.page = page\n${body || "        pass"}\n\n    def abrir(self):\n        self.page.goto(self.URL)\n`;
   download(`${baseName()}_page.py`, py, "text/x-python");
 }
+
+function renderSession(s) {
+  $("#sessionInfo").innerHTML = s.saved
+    ? `Sessão: <span class="on">● logado</span> (salva em ${esc(s.saved_at)})`
+    : `Sessão: nenhuma salva. Para páginas que exigem login, clique em <b>Fazer login</b>.`;
+}
+async function loadSession() {
+  try { renderSession(await (await fetch("/api/session")).json()); } catch {}
+}
+async function doLogin() {
+  const url = $("#url").value.trim();
+  if (!url) { toast("Cole o link do site primeiro"); return $("#url").focus(); }
+  $("#loginBtn").disabled = $("#go").disabled = true;
+  $("#status").className = "";
+  $("#status").innerHTML = `<span class="spinner"></span> Faça login na janela do navegador que abriu. Quando terminar, <b>&nbsp;feche a janela&nbsp;</b> para salvar a sessão.`;
+  try {
+    const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "Falha no login");
+    renderSession(j);
+    $("#status").innerHTML = j.saved ? "Sessão salva! Agora cole o link da página interna e clique em <b>&nbsp;Extrair</b>." : "Nenhuma sessão foi salva.";
+  } catch (e) {
+    $("#status").className = "err";
+    $("#status").textContent = "Erro: " + e.message;
+  } finally {
+    $("#loginBtn").disabled = $("#go").disabled = false;
+  }
+}
+async function clearSession() {
+  if (!confirm("Apagar a sessão salva? Você precisará fazer login de novo.")) return;
+  renderSession(await (await fetch("/api/session", { method: "DELETE" })).json());
+  toast("Sessão apagada");
+}
+$("#loginBtn").onclick = doLogin;
+$("#clearSession").onclick = clearSession;
+loadSession();
 
 $("#go").onclick = run;
 $("#url").addEventListener("keydown", (e) => e.key === "Enter" && run());

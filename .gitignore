@@ -1,4 +1,3 @@
 __pycache__/
-*.pyc
-*.pyd
-
+sessao.json
+perfil_navegador/

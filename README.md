@@ -45,6 +45,34 @@ Depois abra **http://127.0.0.1:5000** no navegador.
    - **Abrir navegador**: mostra a janela do Chromium durante a extração (útil para ver o que está acontecendo).
 3. Clique em **Extrair** ou aperte **Enter**.
 
+### 🔑 Páginas que exigem login
+
+Por padrão o extrator usa um navegador limpo. Por isso, páginas internas redirecionam para a tela de login. Para resolver:
+
+1. Cole o link do site (pode ser a própria página de login) e clique em **🔑 Fazer login**.
+2. Uma janela do navegador vai abrir. **Faça login normalmente** (inclusive captcha ou código 2FA, se houver).
+3. Depois de logado, **feche a janela**. A sessão é salva em `sessao.json` e a barra mostra **● logado**.
+4. Cole o link da **página interna** e clique em **Extrair**. A partir daí, todas as extrações usam a sessão.
+
+- **Usar sessão salva**: desmarque para extrair como visitante, sem login.
+- **Limpar sessão**: apaga o `sessao.json` (use para trocar de usuário).
+- Se a sessão expirar e voltar a cair no login, basta clicar em **Fazer login** de novo.
+
+> ⚠️ O `sessao.json` contém os cookies da sua conta. **Não compartilhe nem envie para o git** (ele já está no `.gitignore`).
+
+### 🖥️ Páginas sem link direto (ler a aba aberta)
+
+Alguns sistemas (ex.: Projuris, ERPs antigos) não abrem a tela pelo link: ela depende do caminho que você fez dentro do sistema (menus, processo selecionado, frames). Colando o link, o sistema volta para o início ou dá erro. Nesses casos, leia a aba que já está aberta:
+
+1. Clique em **Abrir navegador conectado** (se houver um link no campo do topo, ele já abre nele).
+2. Nessa janela, **faça login e navegue até a tela desejada**, como faria normalmente.
+3. No painel, clique em **⟳**, escolha a aba na lista e clique em **Extrair desta aba**.
+
+A página é lida exatamente como está (com modais abertos, formulários preenchidos etc.), sem recarregar. O navegador continua aberto e pode ser usado para extrair outras telas.
+
+- O navegador usa um perfil próprio, salvo na pasta `perfil_navegador/`. Os logins feitos nele ficam guardados para as próximas vezes. **Não compartilhe essa pasta** (ela já está no `.gitignore`).
+- Ele abre separado do seu Chrome normal. Usa o Chrome; se não houver, usa o Edge ou o Chromium do Playwright.
+
 ### Resultado
 
 - **Lista à esquerda**: todos os elementos encontrados.
@@ -101,6 +129,9 @@ curl -X POST http://127.0.0.1:5000/api/extract \
 | `url`          | sim         | —      | Página a analisar                      |
 | `wait_ms`      | não         | 2000   | Espera extra após carregar (ms)        |
 | `show_browser` | não         | false  | Abre a janela do navegador             |
+| `use_session`  | não         | true   | Usa a sessão salva em `sessao.json`    |
+
+Outros endpoints: `POST /api/browser/open` (abre o navegador conectado), `GET /api/browser/tabs` (lista as abas), `POST /api/extract_tab` (`{"tab_id": ...}`, extrai da aba aberta), `POST /api/login` (`{"url": ...}`, abre a janela de login), `GET /api/session` (status) e `DELETE /api/session` (apaga a sessão).
 
 Retorna `url`, `title`, `elements` (lista com localizadores, posição e atributos), `screenshot` (imagem base64) e `page_size`.
 
@@ -113,6 +144,8 @@ extrator_of_page/
 ├── app.py               # Servidor Flask + extração com Playwright
 ├── extractor.js         # Script executado dentro da página para coletar os elementos
 ├── templates/index.html # Painel web
+├── sessao.json          # Sessão de login salva (gerado; não versionar)
+├── perfil_navegador/    # Perfil do navegador conectado (gerado; não versionar)
 ├── iniciar.bat          # Atalho para iniciar no Windows
 └── requirements.txt     # Dependências Python
 ```
@@ -127,7 +160,9 @@ extrator_of_page/
 | `ModuleNotFoundError: flask` / `playwright` | Rode `pip install -r requirements.txt`. |
 | `Executable doesn't exist` | Falta o navegador: `python -m playwright install chromium`. |
 | Poucos elementos ou página em branco | Aumente a **Espera (ms)** e/ou marque **Abrir navegador** para ver o que carregou. |
-| Página exige login | A extração usa um navegador limpo (sem seus cookies). Elementos atrás de login não aparecem. |
+| Cai na página de login | Use **🔑 Fazer login** (veja a seção acima). Se já tinha feito, a sessão expirou: faça login de novo. |
+| Mesmo logado, ainda cai no login | Alguns sites guardam o login só durante a aba (`sessionStorage`) e isso não é salvo. Marque **Abrir navegador** para conferir o que acontece. |
+| Link abre a tela inicial ou dá erro, mesmo logado | A tela depende da navegação dentro do sistema. Use **Abrir navegador conectado** e **Extrair desta aba**. |
 | Timeout | O site demorou mais de 45 s para responder ou bloqueia navegadores automatizados. |
 | Porta 5000 ocupada | Feche o outro programa que usa a porta ou mude `port=5000` no final do `app.py`. |
 
